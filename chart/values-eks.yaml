@@ -1,0 +1,12 @@
+# EKS Auto Mode: a public Network Load Balancer that sends traffic straight to pod IPs.
+service:
+  type: LoadBalancer
+  loadBalancerClass: eks.amazonaws.com/nlb
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: ip
+    service.beta.kubernetes.io/aws-load-balancer-healthcheck-protocol: http
+    service.beta.kubernetes.io/aws-load-balancer-healthcheck-path: /readyz
+shutdown:
+  drainSeconds: 30        # an NLB takes longer than kube-proxy to notice a pod is leaving
+  gracePeriodSeconds: 60

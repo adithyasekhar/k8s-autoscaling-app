@@ -1,0 +1,37 @@
+name: deploy
+
+# Runs only when started by hand (Actions > deploy > Run workflow), after deploy/terraform has been applied.
+# Repository variables needed: AWS_REGION, AWS_DEPLOY_ROLE_ARN, ECR_REPOSITORY_URL, EKS_CLUSTER (all are Terraform outputs).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # short-lived AWS credentials through OIDC: no AWS keys are stored in GitHub
+
+concurrency: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+      - uses: azure/setup-helm@v5
+        with: {version: v4.3.3}
+      - name: Build and push
+        env: {REPO: "${{ vars.ECR_REPOSITORY_URL }}"}
+        run: docker build -t "$REPO:$GITHUB_SHA" . && docker push "$REPO:$GITHUB_SHA"
+      - name: Roll out, and roll back by itself if the new pods don't become ready
+        env:
+          REPO: ${{ vars.ECR_REPOSITORY_URL }}
+          CLUSTER: ${{ vars.EKS_CLUSTER }}
+        run: |
+          aws eks update-kubeconfig --name "$CLUSTER"
+          helm upgrade --install imgopt chart -n imgopt -f chart/values-eks.yaml \
+            --set image.repository="$REPO" --set image.tag="$GITHUB_SHA" --rollback-on-failure --timeout 10m
+          kubectl -n imgopt get svc,hpa,pods

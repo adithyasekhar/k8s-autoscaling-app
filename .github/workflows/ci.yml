@@ -1,0 +1,75 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.13", cache: pip, cache-dependency-path: "requirements*.txt"}
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -q
+
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+        with: {version: v4.3.3}
+      - run: helm lint chart --strict
+      - name: Validate every configuration against the Kubernetes schemas
+        run: |
+          for f in values values-kind values-eks; do
+            helm template imgopt chart -n demo -f chart/$f.yaml --set monitoring.enabled=true |
+              docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary -kubernetes-version 1.36.0 \
+                -schema-location default -schema-location \
+                'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          done
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: deploy/terraform}}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+
+  scenarios:
+    needs: [test, chart]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+        with: {version: v4.3.3}
+      - uses: grafana/setup-k6-action@v1
+        with: {k6-version: "2.4.0"}
+      - uses: helm/kind-action@v1
+        with:
+          version: v0.33.0
+          node_image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+          config: scripts/kind.yaml
+          cluster_name: kind
+      - name: Spike, rollout, broken release, node drain, metrics, scale-down
+        run: bash scripts/e2e.sh
+      - name: Show the results on the run's page
+        if: success()
+        run: cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: scenario-results, path: results/, if-no-files-found: ignore}

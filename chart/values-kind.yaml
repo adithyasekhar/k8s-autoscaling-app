@@ -1,0 +1,7 @@
+# Small pods for a laptop or CI runner, so a modest load is enough to make the autoscaler act.
+service: {type: NodePort, nodePort: 30080}
+resources:
+  requests: {cpu: 100m, memory: 96Mi}
+  limits: {cpu: 300m, memory: 256Mi}
+autoscaling: {minReplicas: 2, maxReplicas: 6, scaleDownStabilizationSeconds: 30}
+monitoring: {enabled: true, scrapeInterval: 5s}

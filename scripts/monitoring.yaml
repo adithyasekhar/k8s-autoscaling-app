@@ -1,0 +1,10 @@
+# kube-prometheus-stack, trimmed for a small test cluster. It picks up ServiceMonitors and rules from every namespace.
+alertmanager: {enabled: false}
+prometheus:
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources: {requests: {cpu: 50m, memory: 256Mi}}
+grafana:
+  resources: {requests: {cpu: 20m, memory: 128Mi}}
+  sidecar: {dashboards: {searchNamespace: ALL}}

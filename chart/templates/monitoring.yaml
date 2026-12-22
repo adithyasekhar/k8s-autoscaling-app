@@ -1,0 +1,53 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "imgopt.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "imgopt.selector" . | nindent 6 }}
+  endpoints:
+    - {port: http, path: /metrics, interval: {{ .Values.monitoring.scrapeInterval }}}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "imgopt.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: imgopt
+      rules:
+        - alert: ImgoptHighErrorRate
+          expr: |
+            sum(rate(imgopt_requests_total{namespace="{{ .Release.Namespace }}",route="/v1/images",status=~"5.."}[5m]))
+              / sum(rate(imgopt_requests_total{namespace="{{ .Release.Namespace }}",route="/v1/images"}[5m])) > 0.02
+          for: 5m
+          labels: {severity: critical}
+          annotations: {summary: "More than 2% of image requests have failed for 5 minutes"}
+        - alert: ImgoptSlow
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(
+              imgopt_request_seconds_bucket{namespace="{{ .Release.Namespace }}",route="/v1/images"}[5m]))) > 1
+          for: 10m
+          labels: {severity: warning}
+          annotations: {summary: "p95 latency has been above 1 s for 10 minutes"}
+        - alert: ImgoptAtMaxReplicas
+          expr: |
+            kube_horizontalpodautoscaler_status_current_replicas{namespace="{{ .Release.Namespace }}",horizontalpodautoscaler="{{ .Release.Name }}"}
+              >= kube_horizontalpodautoscaler_spec_max_replicas{namespace="{{ .Release.Namespace }}",horizontalpodautoscaler="{{ .Release.Name }}"}
+          for: 15m
+          labels: {severity: warning}
+          annotations: {summary: "The autoscaler has been at its maximum for 15 minutes: raise maxReplicas"}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-dashboard
+  labels:
+    {{- include "imgopt.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  imgopt.json: {{ .Files.Get "dashboards/imgopt.json" | quote }}
+{{- end }}
