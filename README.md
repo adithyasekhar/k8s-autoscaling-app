@@ -7,15 +7,20 @@ requests. Python (FastAPI), Docker, Kubernetes, Helm, GitHub Actions, Prometheus
 
 | | Status |
 |---|---|
-| App: 19 tests, including refusals over a real socket | Pass |
+| App: 20 tests, including refusals over a real socket | Pass |
 | Load test of one local process, 10 requests/s | 99 of 99 succeeded, p95 49 ms |
 | Load test of one local process, 150 requests/s (far too many) | About 950 served; the rest got a clear 503, none dropped |
 | Helm chart and Terraform | Pass validation |
-| **The six cluster scenarios below** | **Not passed yet.** In the first run, on GitHub Actions, the autoscaler went from 2 to 6 pods and had 4 ready after 43 s; the run then stopped because the load generator skipped some requests. That is fixed, and the other five have not run yet |
+| **The six cluster scenarios below** | **Not passed yet.** Two runs on GitHub Actions stopped at the first scenario; both causes are fixed (see below), and the other five have not run yet |
 | **AWS (EKS)** | **Never deployed** |
 
 The overload test found a real bug. The server refused uploads without reading them, which reset the connection, so
 247 of 841 refusals never reached the client. It now reads and discards a refused upload first.
+
+The first cluster runs found another. Full pods reported themselves "not ready", to send traffic elsewhere. But for a
+pod's first five minutes, Kubernetes ignores the CPU use of pods that aren't ready, so under heavy load the autoscaler
+saw nothing and stayed at 2 pods while 42% of requests were refused. A full pod now refuses extra requests but stays
+ready.
 
 ## The scenarios
 
@@ -37,8 +42,8 @@ Results appear on the workflow run's page.
 
 - **Scaling:** a HorizontalPodAutoscaler keeps 2-10 pods at about 60% of their requested CPU. Resizing is CPU work
   (about 25 ms per image), so CPU is a fair measure of load.
-- **Overload:** a pod with 32 requests in progress answers 503 with `Retry-After` and reports itself not ready, so
-  traffic goes to other pods instead of piling up.
+- **Overload:** a pod with 32 requests in progress answers 503 with `Retry-After` at once, instead of letting requests
+  pile up until all of them time out. It stays ready, because the autoscaler needs to see how busy it is.
 - **Updates:** a new pod must be ready before an old one stops. The old one keeps serving while load balancers catch
   up, then finishes what it has. If new pods don't become ready, Helm rolls back.
 - **Maintenance:** a PodDisruptionBudget lets only one pod be moved at a time.
@@ -89,7 +94,7 @@ terraform destroy
 ## Layout
 
 ```
-app/                the API and image processing          tests/     19 tests
+app/                the API and image processing          tests/     20 tests
 chart/              Helm chart, with EKS and kind values  load/      k6 load test
 scripts/            cluster scenarios, dashboard          deploy/    Terraform for EKS
 .github/workflows/  ci (every push) and deploy (started by hand)

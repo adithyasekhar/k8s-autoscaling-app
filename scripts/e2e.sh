@@ -51,6 +51,7 @@ kubectl -n kube-system rollout status deploy/metrics-server --timeout=120s
 deploy 1.0.0 --wait --timeout 3m
 curl -fsS --retry 10 --retry-all-errors --retry-delay 1 $URL/healthz; echo
 for _ in $(seq 60); do kubectl -n $NS top pods >/dev/null 2>&1 && break; sleep 2; done
+until_ready -ge 2 60 || fail "the autoscaler did not bring up the minimum of 2 pods"
 START=$(ready); echo "pods at the start: $START"
 
 say "1 spike: 2 -> 25 images a second"

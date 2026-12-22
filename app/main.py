@@ -2,7 +2,7 @@
 
     POST /v1/images?width=640&format=webp&quality=80    body: the image file   -> the smaller image
     GET  /healthz    liveness: the process is running
-    GET  /readyz     readiness: able to take traffic (503 when this pod is full, so Kubernetes sends requests elsewhere)
+    GET  /readyz     readiness: able to serve. Stays ready when busy, see readyz()
     GET  /metrics    Prometheus metrics
 
 Environment: APP_VERSION, WORKER_THREADS (2), MAX_INFLIGHT (32), MAX_UPLOAD_BYTES (10 MiB)
@@ -68,8 +68,10 @@ def create_app() -> FastAPI:
 
     @app.get("/readyz")
     async def readyz():
-        if state["inflight"] >= max_inflight:
-            raise HTTPException(503, "at capacity")
+        # Being full must not show here. For a pod's first five minutes the autoscaler ignores the CPU use of pods that
+        # are not ready, so busy pods that report "not ready" are exactly what stops it from adding more.
+        if max_inflight < 1:
+            raise HTTPException(503, "MAX_INFLIGHT leaves no room for any request")
         return {"status": "ready"}
 
     @app.get("/metrics")

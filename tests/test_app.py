@@ -82,8 +82,9 @@ def test_validates_parameters(client, q):
     assert client.post(f"/v1/images?{q}", content=picture()).status_code == 422
 
 
-def test_sheds_load_and_goes_unready_when_full(monkeypatch):
-    """One slow image fills the pod: the next is refused at once, readiness fails, liveness doesn't."""
+def test_sheds_load_but_stays_ready_when_full(monkeypatch):
+    """One slow image fills the pod: the next is refused at once. The pod stays ready, because the autoscaler can't see
+    the load of pods that aren't."""
     monkeypatch.setenv("MAX_INFLIGHT", "1")
     started, release = threading.Event(), threading.Event()
 
@@ -100,7 +101,7 @@ def test_sheds_load_and_goes_unready_when_full(monkeypatch):
         assert started.wait(10)
         refused = c.post("/v1/images", content=b"b")
         assert refused.status_code == 503 and refused.headers["retry-after"] == "1"
-        assert c.get("/readyz").status_code == 503 and c.get("/healthz").status_code == 200
+        assert c.get("/readyz").status_code == 200 and c.get("/healthz").status_code == 200
         release.set()
         t.join(10)
         assert first["r"].status_code == 200 and c.get("/readyz").status_code == 200
@@ -142,3 +143,9 @@ def test_refusal_reaches_the_client_over_a_real_connection(monkeypatch, env, sta
     finally:
         server.should_exit = True
         t.join(10)
+
+
+def test_a_release_that_can_serve_nobody_never_becomes_ready(monkeypatch):
+    monkeypatch.setenv("MAX_INFLIGHT", "0")
+    with TestClient(create_app()) as c:
+        assert c.get("/readyz").status_code == 503 and c.get("/healthz").status_code == 200

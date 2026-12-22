@@ -57,8 +57,8 @@ spec:
           readinessProbe:
             httpGet: {path: /readyz, port: http}
             periodSeconds: 3
-            timeoutSeconds: 2
-            failureThreshold: 2
+            timeoutSeconds: 5       # patient: a busy pod answers slowly, and must stay ready to be autoscaled
+            failureThreshold: 5
           livenessProbe:
             httpGet: {path: /healthz, port: http}
             periodSeconds: 10

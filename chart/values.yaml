@@ -5,7 +5,7 @@ image:
 
 app:
   workerThreads: 2        # images resized at once per pod
-  maxInflight: 32         # beyond this a pod answers 503 and reports itself not ready
+  maxInflight: 32         # beyond this a pod answers 503 at once
   maxUploadBytes: 10485760
 
 resources:
