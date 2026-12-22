@@ -1,5 +1,7 @@
 # Kubernetes app with autoscaling
 
+[![ci](https://github.com/adithyasekhar/k8s-autoscaling-app/actions/workflows/ci.yml/badge.svg)](https://github.com/adithyasekhar/k8s-autoscaling-app/actions/workflows/ci.yml)
+
 An image-resizing API that adds pods when traffic rises, removes them when it falls, and is updated without dropping
 requests. Python (FastAPI), Docker, Kubernetes, Helm, GitHub Actions, Prometheus, Grafana, k6 and Terraform (EKS).
 
@@ -11,7 +13,7 @@ requests. Python (FastAPI), Docker, Kubernetes, Helm, GitHub Actions, Prometheus
 | Load test of one local process, 10 requests/s | 99 of 99 succeeded, p95 49 ms |
 | Load test of one local process, 150 requests/s (far too many) | About 950 served; the rest got a clear 503, none dropped |
 | Helm chart and Terraform | Pass validation |
-| **The six cluster scenarios below** | **Not passed yet.** Two runs on GitHub Actions stopped at the first scenario; both causes are fixed (see below), and the other five have not run yet |
+| The six cluster scenarios below, on a 3-node kind cluster in GitHub Actions | Pass: 4,845 requests, none failed |
 | **AWS (EKS)** | **Never deployed** |
 
 The overload test found a real bug. The server refused uploads without reading them, which reset the connection, so
@@ -36,7 +38,18 @@ the whole time:
 | Metrics | Prometheus is really collecting them |
 | Traffic stops | The extra pods are removed |
 
-Results appear on the workflow run's page.
+Results of [the run on 22 December 2026](https://github.com/adithyasekhar/k8s-autoscaling-app/actions/runs/51154537409):
+
+| Scenario | Requests | Failed | Median | 95% within |
+|---|---|---|---|---|
+| Traffic jump, while pods are added | 2,019 | 0 | 27 ms | 1,584 ms |
+| Same traffic, after scaling | 749 | 0 | 20 ms | 89 ms |
+| New version rolled out (147 answers from the old one, 652 from the new) | 799 | 0 | 24 ms | 27 ms |
+| Broken release, rolled back by itself | 639 | 0 | 24 ms | 27 ms |
+| Node emptied for maintenance | 639 | 0 | 25 ms | 27 ms |
+
+It went from 2 pods to 6 and back to 2, with 4 ready 44 seconds after the load began. This is one run on a shared
+CI machine with small pods, so the times will vary, and they say nothing about speed on AWS. Every run shows its own table on its page.
 
 ## How it works
 
