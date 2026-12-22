@@ -60,7 +60,7 @@ CLIMB=$!; PIDS+=($CLIMB)
 T0=$SECONDS
 until_ready -ge 4 90 || fail "the autoscaler did not reach 4 pods in 90 s"
 echo "4 pods ready $((SECONDS - T0)) s after the load began" | tee results/scale-up.txt
-wait $CLIMB || fail "too many failures while scaling"
+wait $CLIMB || fail "the traffic jump missed a limit: k6 names it above"
 load spike-scaled RATE=25 DURATION=30s MAX_FAILED=0.01 || fail "the scaled fleet could not serve the load"
 PEAK=$(ready); echo "pods at the peak: $PEAK"
 

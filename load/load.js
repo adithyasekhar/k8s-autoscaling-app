@@ -39,8 +39,9 @@ export const options = {
       executor: 'ramping-arrival-rate', // keeps sending at the set rate even when answers are slow, as users do
       startRate: Number(env('START_RATE', String(rate))),
       timeUnit: '1s',
-      preAllocatedVUs: 50,
-      maxVUs: 400,
+      // All created before the test starts. Answers are slow while the app scales, so many requests are open at once,
+      // and k6 skips sends while it creates more users in the middle of a test.
+      preAllocatedVUs: 400,
       stages,
     },
   },
@@ -60,7 +61,7 @@ export function handleSummary(data) {
   const values = (name) => (m[name] ? m[name].values : {});
   const out = {
     requests: values('http_reqs').count, failed_share: values('http_req_failed').rate,
-    latency_ms: values('http_req_duration'), statuses: {}, versions: {},
+    not_sent: values('dropped_iterations').count || 0, latency_ms: values('http_req_duration'), statuses: {}, versions: {},
     passed: Object.values(m).every((x) => Object.values(x.thresholds || {}).every((t) => t.ok)),
   };
   for (const [name, x] of Object.entries(m)) {

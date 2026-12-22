@@ -11,7 +11,7 @@ requests. Python (FastAPI), Docker, Kubernetes, Helm, GitHub Actions, Prometheus
 | Load test of one local process, 10 requests/s | 99 of 99 succeeded, p95 49 ms |
 | Load test of one local process, 150 requests/s (far too many) | About 950 served; the rest got a clear 503, none dropped |
 | Helm chart and Terraform | Pass validation |
-| **The six cluster scenarios below** | **Written, not run yet.** They need Docker, so they run in GitHub Actions |
+| **The six cluster scenarios below** | **Not passed yet.** In the first run, on GitHub Actions, the autoscaler went from 2 to 6 pods and had 4 ready after 43 s; the run then stopped because the load generator skipped some requests. That is fixed, and the other five have not run yet |
 | **AWS (EKS)** | **Never deployed** |
 
 The overload test found a real bug. The server refused uploads without reading them, which reset the connection, so
